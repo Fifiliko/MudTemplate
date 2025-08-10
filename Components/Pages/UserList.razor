@@ -1,0 +1,38 @@
+﻿@page "/userlist"
+@using Microsoft.AspNetCore.Identity
+@using MudTemplate.Models
+<MudText Typo="Typo.h4" Class="mb-4" GutterBottom="true">
+    <MudIcon Icon="@Icons.Material.Filled.People" Class="mr-2" />
+    User List
+</MudText>
+
+
+
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>User List</PageTitle>
+
+<MudPaper Class="pa-4">
+    <MudTable Items="@users" Hover="true">
+        <HeaderContent>
+            <MudTh>Username</MudTh>
+            <MudTh>Email</MudTh>
+            <MudTh>Phone</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Username">@context.UserName</MudTd>
+            <MudTd DataLabel="Email">@context.Email</MudTd>
+            <MudTd DataLabel="Phone">@context.PhoneNumber</MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<ApplicationUser> users = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        users = await Task.Run(() => UserManager.Users.ToList());
+    }
+}
+

@@ -1,0 +1,226 @@
+﻿@page "/products"
+@page "/products/{PageNumber:int?}"
+
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+
+<MudPaper Class="pa-4">
+
+    <MudText Typo="Typo.h5" Class="mb-4">Product Listings</MudText>
+
+    <MudStack Row="true" Spacing="2" Class="mb-4">
+        <MudTextField T="string" @bind-Value="searchTerm" Placeholder="Search by make or model..." />
+        <MudTextField T="decimal?" @bind-Value="minPrice" Placeholder="Min Price"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.AttachMoney" />
+        <MudTextField T="decimal?" @bind-Value="maxPrice" Placeholder="Max Price"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.AttachMoney" />
+        <MudButton OnClick="SearchProducts" Color="Color.Primary" Variant="Variant.Filled">Search</MudButton>
+    </MudStack>
+
+    <MudText Color="Color.Info">@debugMessage</MudText>
+
+    @if (loading)
+    {
+        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (!string.IsNullOrWhiteSpace(error))
+    {
+        <MudAlert Severity="Severity.Error">@error</MudAlert>
+    }
+    else if (listings?.Any() == true)
+    {
+        <MudTable Items="listings" Hover="true" Bordered="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Make</MudTh>
+                <MudTh>Model</MudTh>
+                <MudTh>Condition</MudTh>
+                <MudTh>Year</MudTh>
+                <MudTh>Price</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Info.Make</MudTd>
+                <MudTd>@context.Info.Model</MudTd>
+                <MudTd>@context.Info.CarCondition</MudTd>
+                <MudTd>@context.Info.ManufacturingYear</MudTd>
+                <MudTd>@context.Price.Amount</MudTd>
+            </RowTemplate>
+        </MudTable>
+
+        <MudPagination
+            Variant="Variant.Filled"
+            Count="@((int)Math.Ceiling((double)totalItems / pageSize))"
+            Page="@currentPage"
+            PageChanged="HandlePageChanged" />
+
+    }
+    else
+    {
+        <MudText>No products found.</MudText>
+    }
+
+</MudPaper>
+
+@code {
+    [Parameter]
+    public int? PageNumber { get; set; }
+
+    private List<Listing> listings = new();
+    private bool loading = true;
+    private string error;
+    private string debugMessage;
+
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalItems = 0;
+
+    private string searchTerm = "";
+    private decimal? minPrice;
+    private decimal? maxPrice;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        currentPage = PageNumber.GetValueOrDefault(1);
+
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+
+        searchTerm = query["search"] ?? "";
+        if (decimal.TryParse(query["minPrice"], out var min)) minPrice = min;
+        if (decimal.TryParse(query["maxPrice"], out var max)) maxPrice = max;
+
+        await LoadData(currentPage);
+    }
+
+    private async Task LoadData(int page)
+    {
+        loading = true;
+        error = null;
+        StateHasChanged();
+
+        try
+        {
+            string url = $"https://api.customcars.com/api/v1/listings?status=draft,published&category=level1,level2&sortBy=createdAt&sortOrder=desc&page={page}&limit={pageSize}";
+
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+                url += $"&search={Uri.EscapeDataString(searchTerm)}";
+
+            if (minPrice.HasValue)
+                url += $"&minPrice={minPrice.Value}";
+
+            if (maxPrice.HasValue)
+                url += $"&maxPrice={maxPrice.Value}";
+
+            var response = await Http.GetAsync(url);
+            if (response.IsSuccessStatusCode)
+            {
+                var json = await response.Content.ReadAsStringAsync();
+                var root = System.Text.Json.JsonSerializer.Deserialize<RootResponse>(json, new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+
+                listings = root?.Data?.Listings ?? new();
+                totalItems = root?.Data?.TotalListings ?? 0;
+                pageSize = root?.Data?.PageSize ?? pageSize;
+                currentPage = root?.Data?.CurrentPage ?? page;
+
+                debugMessage = $"Loaded page {currentPage} with {listings.Count} items.";
+            }
+            else
+            {
+                error = $"Error: {response.ReasonPhrase}";
+                listings.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            listings.Clear();
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void HandlePageChanged(int page)
+    {
+        Console.WriteLine($"Page changed to: {page}");
+
+        currentPage = page;
+
+        var queryParams = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+            queryParams.Add($"search={Uri.EscapeDataString(searchTerm)}");
+
+        if (minPrice.HasValue)
+            queryParams.Add($"minPrice={minPrice.Value}");
+
+        if (maxPrice.HasValue)
+            queryParams.Add($"maxPrice={maxPrice.Value}");
+
+        string query = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+
+        NavigationManager.NavigateTo($"/products/{page}{query}", forceLoad: true);
+    }
+
+    private void SearchProducts()
+    {
+        currentPage = 1;
+
+        var queryParams = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+            queryParams.Add($"search={Uri.EscapeDataString(searchTerm)}");
+
+        if (minPrice.HasValue)
+            queryParams.Add($"minPrice={minPrice.Value}");
+
+        if (maxPrice.HasValue)
+            queryParams.Add($"maxPrice={maxPrice.Value}");
+
+        string query = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+
+        NavigationManager.NavigateTo($"/products{query}", forceLoad: true);
+    }
+
+    public class RootResponse
+    {
+        public bool Success { get; set; }
+        public int Status { get; set; }
+        public string Message { get; set; }
+        public Data Data { get; set; }
+    }
+
+    public class Data
+    {
+        public List<Listing> Listings { get; set; }
+        public int TotalListings { get; set; }
+        public int TotalPages { get; set; }
+        public int CurrentPage { get; set; }
+        public int PageSize { get; set; }
+    }
+
+    public class Listing
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("_id")]
+        public string Id { get; set; }
+        public Info Info { get; set; }
+        public Price Price { get; set; }
+    }
+
+    public class Info
+    {
+        public string Make { get; set; }
+        public string Model { get; set; }
+        public string CarCondition { get; set; }
+        public int ManufacturingYear { get; set; }
+    }
+
+    public class Price
+    {
+        public decimal Amount { get; set; }
+    }
+}

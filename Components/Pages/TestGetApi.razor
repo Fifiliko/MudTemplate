@@ -1,0 +1,30 @@
+﻿@page "/testgetapi"
+@using MudBlazor
+@inject ISnackbar Snackbar
+
+
+<MudPaper Class="pa-4">
+
+    <MudPagination T="int"
+                   Count="10"
+                   PageSize="5"
+                   Page="currentPage"
+                   PageChanged="HandlePageChangedAsync"
+                   Disabled="false"
+                   HideNext="false"
+                   HidePrev="false"
+                   HideFirst="false"
+                   HideLast="false"
+                   Variant="Variant.Outlined"
+                   Color="Color.Primary" />
+</MudPaper>
+
+@code {
+    private int currentPage=3;
+
+    private void HandlePageChanged(int newPage)
+    {
+        Console.WriteLine($"Page changed! New page: {newPage}");
+    }
+
+}
